@@ -33,9 +33,11 @@ import com.rotagozu.app.domain.detection.AnomalyDetector
 import com.rotagozu.app.domain.detection.DistanceTracker
 import com.rotagozu.app.domain.detection.ModeResolver
 import com.rotagozu.app.domain.model.DetectedAnomaly
+import com.rotagozu.app.domain.model.GuestUser
 import com.rotagozu.app.domain.model.LocationSample
 import com.rotagozu.app.domain.model.ModeSelection
-import java.util.UUID
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlin.math.sqrt
 
 /**
@@ -52,6 +54,7 @@ class SensorRecordingService : Service(), SensorEventListener {
 
     private var thread: HandlerThread? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var startedAtMillis: Long? = null
 
     // Aşağıdakiler kayıt başlarken kurulur, sonra yalnızca [thread] üzerinde kullanılır.
     private lateinit var modeResolver: ModeResolver
@@ -84,6 +87,7 @@ class SensorRecordingService : Service(), SensorEventListener {
         modeResolver = ModeResolver(selection)
         detector = AnomalyDetector(modeResolver.mode)
         distanceTracker = DistanceTracker()
+        startedAtMillis = System.currentTimeMillis()
         container.recordingRepository.onStarted(modeResolver.mode, SystemClock.elapsedRealtime())
 
         // Ekran kapanınca işlemci uyursa ivmeölçer örnekleri gelmez.
@@ -130,20 +134,25 @@ class SensorRecordingService : Service(), SensorEventListener {
         result.anomaly?.let(::saveAnomaly)
     }
 
+    /** Yeterince yeni bir konum yoksa tespit haritaya konamayacağı için kaydedilmez. */
     private fun saveAnomaly(anomaly: Anomaly) {
-        val now = SystemClock.elapsedRealtime()
-        container.anomalyRepository.add(
-            DetectedAnomaly(
-                id = UUID.randomUUID().toString(),
-                detectedAt = System.currentTimeMillis(),
-                mode = detector.mode,
-                severity = anomaly.severity,
-                peakAcceleration = anomaly.peak,
-                location = lastLocation?.takeIf {
-                    now - it.elapsedMillis <= DetectionConfig.MAX_LOCATION_AGE_MILLIS
-                },
-            ),
-        )
+        val location = lastLocation ?: return
+        val age = SystemClock.elapsedRealtime() - location.elapsedMillis
+        if (age > DetectionConfig.MAX_LOCATION_AGE_MILLIS) return
+
+        val detected = DetectedAnomaly(System.currentTimeMillis(), detector.mode, anomaly.severity, location)
+        container.applicationScope.launch {
+            val user = container.authRepository.currentUser.first() ?: GuestUser
+            container.obstacleRepository.addDetection(detected, user)
+        }
+    }
+
+    /** Yürüyüşte algılanan noktalar için kullanıcıya "Burada ne vardı?" diye sorar. */
+    private fun askAboutDetections() {
+        val since = startedAtMillis ?: return
+        container.applicationScope.launch {
+            container.followUpNotifier.ask(container.obstacleRepository.pointsToAskAbout(since))
+        }
     }
 
     private fun onLocation(sample: LocationSample) {
@@ -168,6 +177,7 @@ class SensorRecordingService : Service(), SensorEventListener {
         thread = null
         wakeLock?.takeIf { it.isHeld }?.release()
         container.recordingRepository.onStopped(SystemClock.elapsedRealtime())
+        askAboutDetections()
         super.onDestroy()
     }
 

@@ -174,7 +174,7 @@ private fun RecordButton(isRecording: Boolean, onClick: () -> Unit) {
 
 private fun statusText(recording: RecordingState): String = when {
     !recording.isRecording -> "Telefonu cebine ya da tutucuya koyup kaydı başlat."
-    !recording.hasLocation -> "${recording.mode.label} modu · Konum aranıyor…"
+    !recording.hasLocation -> "${recording.mode.label} modu · Konum aranıyor… Konum bulunana kadar tespitler haritaya eklenmez."
     else -> "${recording.mode.label} modu · Konum alınıyor"
 }
 

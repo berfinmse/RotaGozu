@@ -9,25 +9,39 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.rotagozu.app.R
 import com.rotagozu.app.ui.auth.AuthScreen
 import com.rotagozu.app.ui.map.MapScreen
+import com.rotagozu.app.ui.myreports.MyReportsScreen
 import com.rotagozu.app.ui.onboarding.OnboardingScreen
 import com.rotagozu.app.ui.profile.ProfileScreen
 import com.rotagozu.app.ui.record.RecordScreen
+import com.rotagozu.app.ui.report.ReportScreen
 import com.rotagozu.app.ui.route.RouteScreen
 
 private const val ONBOARDING = "onboarding"
 private const val AUTH = "auth"
+private const val MY_REPORTS = "my_reports"
+
+private const val ARG_POINT_ID = "pointId"
+private const val ARG_REPORT_ID = "reportId"
+private const val REPORT = "report?$ARG_POINT_ID={$ARG_POINT_ID}&$ARG_REPORT_ID={$ARG_REPORT_ID}"
+
+/** Haritaya "şu noktayı göster" isteğini taşıyan anahtar. */
+private const val FOCUS_POINT_ID = "focusPointId"
 
 /** Alt gezinme çubuğundaki sekmeler. */
 private enum class Tab(val route: String, val label: String, @DrawableRes val icon: Int) {
@@ -37,12 +51,26 @@ private enum class Tab(val route: String, val label: String, @DrawableRes val ic
     PROFILE("profile", "Profil", R.drawable.ic_person),
 }
 
+/**
+ * @param reportPointId "Burada ne vardı?" bildiriminden gelindiyse bildirimin ait olduğu nokta.
+ */
 @Composable
-fun RotaGozuNavigation(onboardingCompleted: Boolean) {
+fun RotaGozuNavigation(
+    onboardingCompleted: Boolean,
+    reportPointId: String?,
+    onReportPointHandled: () -> Unit,
+) {
     val navController = rememberNavController()
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
     // Tanıtım bitince ayar değişir; başlangıç hedefi sabit kalmazsa gezinme grafiği sıfırlanır.
     val startDestination = remember { if (onboardingCompleted) Tab.MAP.route else ONBOARDING }
+
+    LaunchedEffect(reportPointId) {
+        if (reportPointId != null) {
+            navController.navigate("report?$ARG_POINT_ID=$reportPointId")
+            onReportPointHandled()
+        }
+    }
 
     Scaffold(
         bottomBar = {
@@ -63,17 +91,59 @@ fun RotaGozuNavigation(onboardingCompleted: Boolean) {
             }
             composable(AUTH) {
                 AuthScreen(onFinished = {
-                    // Profilden gelindiyse oraya dönülür, tanıtımdan gelindiyse haritaya geçilir.
-                    if (!navController.popBackStack(Tab.PROFILE.route, inclusive = false)) {
+                    // Başka bir ekrandan gelindiyse oraya dönülür, tanıtımdan gelindiyse haritaya geçilir.
+                    if (navController.previousBackStackEntry != null) {
+                        navController.popBackStack()
+                    } else {
                         navController.navigate(Tab.MAP.route) { popUpTo(AUTH) { inclusive = true } }
                     }
                 })
             }
-            composable(Tab.MAP.route) { MapScreen() }
+            composable(Tab.MAP.route) { entry ->
+                val focusPointId by entry.savedStateHandle
+                    .getStateFlow<String?>(FOCUS_POINT_ID, null)
+                    .collectAsStateWithLifecycle()
+                MapScreen(
+                    focusPointId = focusPointId,
+                    onFocusHandled = { entry.savedStateHandle[FOCUS_POINT_ID] = null },
+                    onAddReport = { navController.navigate("report") },
+                    onSignInClick = navController::navigateToAuth,
+                )
+            }
             composable(Tab.RECORD.route) { RecordScreen() }
             composable(Tab.ROUTE.route) { RouteScreen() }
             composable(Tab.PROFILE.route) {
-                ProfileScreen(onSignInClick = { navController.navigate(AUTH) { launchSingleTop = true } })
+                ProfileScreen(
+                    onSignInClick = navController::navigateToAuth,
+                    onMyReportsClick = { navController.navigate(MY_REPORTS) { launchSingleTop = true } },
+                )
+            }
+            composable(MY_REPORTS) {
+                MyReportsScreen(
+                    onBack = { navController.popBackStack() },
+                    onShowOnMap = { pointId ->
+                        navController.getBackStackEntry(Tab.MAP.route).savedStateHandle[FOCUS_POINT_ID] = pointId
+                        navController.popBackStack(Tab.MAP.route, inclusive = false)
+                    },
+                    onEdit = { navController.navigate("report?$ARG_REPORT_ID=$it") },
+                )
+            }
+            composable(
+                REPORT,
+                arguments = listOf(ARG_POINT_ID, ARG_REPORT_ID).map { name ->
+                    navArgument(name) {
+                        type = NavType.StringType
+                        nullable = true
+                    }
+                },
+            ) { entry ->
+                ReportScreen(
+                    pointId = entry.arguments?.getString(ARG_POINT_ID),
+                    reportId = entry.arguments?.getString(ARG_REPORT_ID),
+                    onBack = { navController.popBackStack() },
+                    onSaved = { navController.popBackStack() },
+                    onSignInClick = navController::navigateToAuth,
+                )
             }
         }
     }
@@ -93,6 +163,8 @@ private fun BottomBar(currentRoute: String?, onSelect: (Tab) -> Unit) {
         }
     }
 }
+
+private fun NavHostController.navigateToAuth() = navigate(AUTH) { launchSingleTop = true }
 
 /** Sekmeler üst üste yığılmaz; geri tuşu her sekmeden haritaya döner. */
 private fun NavHostController.navigateToTab(tab: Tab) = navigate(tab.route) {

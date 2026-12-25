@@ -6,3 +6,6 @@ data class AppUser(
     val displayName: String,
     val email: String,
 )
+
+/** Oturum açmadan yapılan kayıtların bu cihazdaki sahibi. */
+val GuestUser = AppUser(uid = "guest", displayName = "Misafir", email = "")

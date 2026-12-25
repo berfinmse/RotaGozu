@@ -24,16 +24,13 @@ data class LocationSample(
 )
 
 /**
- * Kaydedilen sensör tespiti.
+ * Konumu bilinen, kaydedilmeye hazır sensör tespiti.
  *
  * @property severity 0 ile 1 arasında şiddet.
- * @property location Yeterince yeni ve doğru konum yoksa null.
  */
 data class DetectedAnomaly(
-    val id: String,
     val detectedAt: Long,
     val mode: MovementMode,
     val severity: Float,
-    val peakAcceleration: Float,
-    val location: LocationSample?,
+    val location: LocationSample,
 )

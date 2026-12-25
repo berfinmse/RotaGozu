@@ -30,6 +30,7 @@ import com.rotagozu.app.ui.components.PrimaryButton
 @Composable
 fun ProfileScreen(
     onSignInClick: () -> Unit,
+    onMyReportsClick: () -> Unit,
     viewModel: ProfileViewModel = appViewModel { ProfileViewModel(it.authRepository, it.settingsRepository) },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -53,6 +54,9 @@ fun ProfileScreen(
                 Text(state.profile.label, style = MaterialTheme.typography.titleLarge)
                 Text(state.profile.description)
             }
+        }
+        OutlinedButton(onMyReportsClick, Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+            Text("Bildirimlerim")
         }
         if (user == null) {
             PrimaryButton("Giriş yap veya kayıt ol", onSignInClick)
