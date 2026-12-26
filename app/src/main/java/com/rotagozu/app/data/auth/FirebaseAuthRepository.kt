@@ -81,6 +81,11 @@ class FirebaseAuthRepository(private val context: Context) : AuthRepository {
         auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
     }
 
+    override suspend fun updateDisplayName(name: String) = translatingErrors {
+        auth.currentUser?.updateProfile(userProfileChangeRequest { displayName = name.trim() })?.await()
+        profileRevision.value++
+    }
+
     override suspend fun signOut() {
         auth.signOut()
         // Bir sonraki Google girişinde hesap seçicinin yeniden çıkmasını sağlar.

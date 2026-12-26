@@ -25,6 +25,9 @@ interface AuthRepository {
     /** @param activityContext Google hesap seçicisini göstermek için Activity bağlamı. */
     suspend fun signInWithGoogle(activityContext: Context)
 
+    /** Oturum sahibinin görünen adını değiştirir. */
+    suspend fun updateDisplayName(name: String)
+
     suspend fun signOut()
 }
 

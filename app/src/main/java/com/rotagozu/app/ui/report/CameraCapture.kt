@@ -35,13 +35,14 @@ import java.io.File
 /** Paylaşım ve depolama için yeterli, küçük boyutlu fotoğraf çözünürlüğü. */
 private val PHOTO_SIZE = Size(1600, 1200)
 
-/** Arka kameranın önizlemesi ve çekim butonu. Kamera izni verilmiş olmalıdır. */
+/** Kamera önizlemesi ve çekim butonu. Kamera izni verilmiş olmalıdır. */
 @Composable
 fun CameraCapture(
     newPhotoName: () -> String,
     photoFile: (String) -> File,
     onPhotoTaken: (String) -> Unit,
     onError: () -> Unit,
+    camera: CameraSelector = CameraSelector.DEFAULT_BACK_CAMERA,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -49,7 +50,7 @@ fun CameraCapture(
     val controller = remember {
         LifecycleCameraController(context).apply {
             setEnabledUseCases(CameraController.IMAGE_CAPTURE)
-            cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
+            cameraSelector = camera
             imageCaptureResolutionSelector = ResolutionSelector.Builder()
                 .setResolutionStrategy(
                     ResolutionStrategy(PHOTO_SIZE, ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER),

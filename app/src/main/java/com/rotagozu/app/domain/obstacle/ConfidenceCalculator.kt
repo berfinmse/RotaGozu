@@ -28,7 +28,7 @@ object ConfidenceCalculator {
     }
 
     private fun weightOf(report: ObstacleReport): Double = when {
-        report.photoName != null -> ObstacleConfig.PHOTO_WEIGHT
+        report.hasPhoto -> ObstacleConfig.PHOTO_WEIGHT
         report.source == ReportSource.MANUAL -> ObstacleConfig.MANUAL_WEIGHT
         else -> ObstacleConfig.SENSOR_WEIGHT
     }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -76,16 +77,27 @@ fun ScreenHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifie
     }
 }
 
-/** Uygulamanın özel klasöründeki bildirim fotoğrafı. */
+/** Bildirim ya da profil fotoğrafı. Cihazda varsa dosyadan, yoksa buluttaki adresinden gösterilir. */
 @Composable
-fun ReportPhoto(photoName: String, description: String, modifier: Modifier = Modifier) {
+fun StoredPhoto(photoName: String?, photoUrl: String?, description: String?, modifier: Modifier = Modifier) {
     val photoStore = (LocalContext.current.applicationContext as RotaGozuApp).container.photoStore
     AsyncImage(
-        model = photoStore.file(photoName),
+        model = photoName?.let(photoStore::file) ?: photoUrl,
         contentDescription = description,
         modifier = modifier.clip(MaterialTheme.shapes.medium),
         contentScale = ContentScale.Crop,
     )
+}
+
+/** Tek bir ölçümü gösteren kart. */
+@Composable
+fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
+    Card(modifier.semantics(mergeDescendants = true) {}) {
+        Column(Modifier.padding(12.dp)) {
+            Text(label, style = MaterialTheme.typography.labelLarge)
+            Text(value, style = MaterialTheme.typography.titleLarge)
+        }
+    }
 }
 
 /** Tam genişlikte, büyük dokunma alanlı ana eylem butonu. */

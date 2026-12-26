@@ -1,5 +1,6 @@
 package com.rotagozu.app.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -44,6 +45,10 @@ data class ReportEntity(
     val latitude: Double,
     val longitude: Double,
     val createdAt: Long,
+    /** Fotoğrafın buluttaki adresi; yalnızca bu cihazdaysa null. */
+    val photoUrl: String? = null,
+    /** Bu cihazda değişti, buluta henüz gönderilmedi. */
+    @ColumnInfo(defaultValue = "1") val pending: Boolean = true,
 )
 
 /** Birincil anahtar (nokta, kullanıcı) olduğu için bir kullanıcı aynı noktayı ikinci kez doğrulayamaz. */
@@ -64,6 +69,7 @@ data class VerificationEntity(
     val userId: String,
     val stillThere: Boolean,
     val createdAt: Long,
+    @ColumnInfo(defaultValue = "1") val pending: Boolean = true,
 )
 
 /** Nokta ile ona bağlı bütün kayıtlar. */

@@ -3,6 +3,7 @@ package com.rotagozu.app.domain.detection
 import com.rotagozu.app.config.DetectionConfig
 import com.rotagozu.app.config.ModeThresholds
 import com.rotagozu.app.domain.model.MovementMode
+import com.rotagozu.app.domain.model.Sensitivity
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -28,9 +29,11 @@ data class DetectionResult(
  * 4. Kayan penceredeki ortalama ve sapmadan uyarlanır eşik hesaplanır.
  * 5. Eşik aşılınca kısa bir süre gerçek tepe aranır; ardından tek bir anomali üretilir.
  *
+ * @param sensitivity Kullanıcının ayarlardan seçtiği hassasiyet; taban eşiği ölçekler.
+ *
  * Android'e bağımlı değildir. Thread-safe değildir; tek bir iş parçacığından çağrılmalıdır.
  */
-class AnomalyDetector(mode: MovementMode) {
+class AnomalyDetector(mode: MovementMode, private val sensitivity: Sensitivity = Sensitivity.NORMAL) {
 
     var mode: MovementMode = mode
         private set
@@ -116,13 +119,16 @@ class AnomalyDetector(mode: MovementMode) {
     private fun severityOf(peak: Float): Float =
         ((peak - thresholds.minPeak) / (thresholds.severePeak - thresholds.minPeak)).coerceIn(0f, 1f)
 
-    private companion object {
-        /** Serbest düşüş gibi yönün belirsiz olduğu durumlarda sıfıra bölmeyi önler. */
-        const val MIN_GRAVITY = 1f
-
-        fun thresholdsFor(mode: MovementMode) = when (mode) {
+    private fun thresholdsFor(mode: MovementMode): ModeThresholds {
+        val base = when (mode) {
             MovementMode.WALKING -> DetectionConfig.WALKING
             MovementMode.DRIVING -> DetectionConfig.DRIVING
         }
+        return base.copy(minPeak = base.minPeak * sensitivity.thresholdFactor)
+    }
+
+    private companion object {
+        /** Serbest düşüş gibi yönün belirsiz olduğu durumlarda sıfıra bölmeyi önler. */
+        const val MIN_GRAVITY = 1f
     }
 }

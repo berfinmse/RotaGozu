@@ -7,7 +7,7 @@ import org.junit.Test
 class DistanceTrackerTest {
 
     private fun sample(lat: Double, seconds: Long, accuracy: Float = 5f) =
-        LocationSample(lat, 29.0, accuracy, null, seconds * 1000)
+        LocationSample(lat, 29.0, accuracy, null, null, seconds * 1000)
 
     @Test
     fun `ilerleyen noktalarin mesafesi toplanir`() {

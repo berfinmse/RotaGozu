@@ -27,7 +27,7 @@ import com.rotagozu.app.domain.model.ObstacleReport
 import com.rotagozu.app.domain.obstacle.VerificationStatus
 import com.rotagozu.app.domain.obstacle.isVerified
 import com.rotagozu.app.domain.obstacle.verificationStatusFor
-import com.rotagozu.app.ui.components.ReportPhoto
+import com.rotagozu.app.ui.components.StoredPhoto
 import com.rotagozu.app.ui.components.formatDateTime
 import com.rotagozu.app.ui.components.formatPercent
 
@@ -48,8 +48,11 @@ fun ObstacleDetails(
             Modifier.semantics { heading() },
             style = MaterialTheme.typography.headlineSmall,
         )
-        obstacle.reports.firstNotNullOfOrNull { it.photoName }?.let {
-            ReportPhoto(it, "${obstacle.category.label} fotoğrafı", Modifier.fillMaxWidth().height(220.dp))
+        obstacle.reports.find { it.hasPhoto }?.let {
+            StoredPhoto(
+                it.photoName, it.photoUrl, "${obstacle.category.label} fotoğrafı",
+                Modifier.fillMaxWidth().height(220.dp),
+            )
         }
         Text(
             "Güven skoru: ${formatPercent(obstacle.confidence)}" + if (obstacle.isVerified) " · Doğrulanmış" else "",

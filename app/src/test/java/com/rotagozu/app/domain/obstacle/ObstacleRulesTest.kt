@@ -23,7 +23,7 @@ class ObstacleRulesTest {
         mode: MovementMode? = null,
         createdAt: Long = 0,
     ) = ObstacleReport(
-        "r", "p", user, user, source, category, "", if (photo) "f.jpg" else null, mode, null, 41.0, 29.0, createdAt,
+        "r", "p", user, user, source, category, "", if (photo) "f.jpg" else null, null, mode, null, 41.0, 29.0, createdAt,
     )
 
     private fun sensor(user: String, mode: MovementMode = MovementMode.WALKING) =

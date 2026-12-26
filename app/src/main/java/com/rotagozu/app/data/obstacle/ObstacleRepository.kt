@@ -3,6 +3,7 @@ package com.rotagozu.app.data.obstacle
 import androidx.room.withTransaction
 import com.rotagozu.app.config.ObstacleConfig
 import com.rotagozu.app.data.local.AppDatabase
+import com.rotagozu.app.data.local.DeletedReportEntity
 import com.rotagozu.app.data.local.ObstaclePointEntity
 import com.rotagozu.app.data.local.ObstacleWithDetails
 import com.rotagozu.app.data.local.ReportEntity
@@ -30,6 +31,7 @@ data class ReportDraft(
     val category: ObstacleCategory,
     val note: String,
     val photoName: String?,
+    val photoUrl: String? = null,
 )
 
 /**
@@ -39,6 +41,8 @@ data class ReportDraft(
 class ObstacleRepository(
     private val database: AppDatabase,
     private val photoStore: PhotoStore,
+    /** Buluta gönderilecek bir değişiklik olduğunda çağrılır. */
+    private val onLocalChange: () -> Unit = {},
 ) {
     private val dao = database.obstacleDao()
 
@@ -69,34 +73,46 @@ class ObstacleRepository(
         createdAt: Long,
         mode: MovementMode? = null,
         severity: Float? = null,
-    ) = database.withTransaction {
-        val point = findNearbyPoint(latitude, longitude)
-            ?: ObstaclePointEntity(newId(), latitude, longitude).also { dao.insertPoint(it) }
-        dao.insertReport(
-            ReportEntity(
-                id = newId(),
-                pointId = point.id,
-                userId = user.uid,
-                userName = user.displayName,
-                source = source,
-                category = draft.category,
-                note = draft.note.trim(),
-                photoName = draft.photoName,
-                mode = mode,
-                severity = severity,
-                latitude = latitude,
-                longitude = longitude,
-                createdAt = createdAt,
-            ),
-        )
-        refreshPoint(point.id)
+    ) {
+        database.withTransaction {
+            val point = findNearbyPoint(latitude, longitude)
+                ?: ObstaclePointEntity(newId(), latitude, longitude).also { dao.insertPoint(it) }
+            dao.insertReport(
+                ReportEntity(
+                    id = newId(),
+                    pointId = point.id,
+                    userId = user.uid,
+                    userName = user.displayName,
+                    source = source,
+                    category = draft.category,
+                    note = draft.note.trim(),
+                    photoName = draft.photoName,
+                    mode = mode,
+                    severity = severity,
+                    latitude = latitude,
+                    longitude = longitude,
+                    createdAt = createdAt,
+                ),
+            )
+            dao.refreshPoint(point.id)
+        }
+        onLocalChange()
     }
 
     /** Yalnızca kaydın sahibi değiştirebilir; başkasının kaydıysa hiçbir şey yapmaz. */
     suspend fun updateReport(reportId: String, draft: ReportDraft, userId: String) {
         val old = dao.findReport(reportId)?.takeIf { it.userId == userId } ?: return
-        dao.updateReport(old.copy(category = draft.category, note = draft.note.trim(), photoName = draft.photoName))
+        dao.updateReport(
+            old.copy(
+                category = draft.category,
+                note = draft.note.trim(),
+                photoName = draft.photoName,
+                photoUrl = draft.photoUrl,
+                pending = true,
+            ),
+        )
         if (old.photoName != null && old.photoName != draft.photoName) photoStore.delete(old.photoName)
+        onLocalChange()
     }
 
     /** Yalnızca kaydın sahibi silebilir. Son kaydı silinen nokta haritadan da kalkar. */
@@ -104,14 +120,17 @@ class ObstacleRepository(
         val report = dao.findReport(reportId)?.takeIf { it.userId == userId } ?: return
         database.withTransaction {
             dao.deleteReport(reportId)
-            refreshPoint(report.pointId)
+            dao.insertDeletedReport(DeletedReportEntity(reportId, userId))
+            dao.refreshPoint(report.pointId)
         }
         report.photoName?.let(photoStore::delete)
+        onLocalChange()
     }
 
     /** Kullanıcının daha önce verdiği yanıt varsa değişmez. */
     suspend fun verify(pointId: String, stillThere: Boolean, userId: String) {
         dao.insertVerification(VerificationEntity(pointId, userId, stillThere, System.currentTimeMillis()))
+        onLocalChange()
     }
 
     /** Kayıttan sonra kullanıcıya ne olduğu sorulacak noktalar; en şiddetlisi önce. */
@@ -129,22 +148,6 @@ class ObstacleRepository(
             latitude - latDelta, latitude + latDelta, longitude - lonDelta, longitude + lonDelta,
         )
         return nearestWithinMergeRadius(latitude, longitude, candidates) { it.latitude to it.longitude }
-    }
-
-    /** Noktayı kayıtlarının ortasına taşır; kaydı kalmadıysa siler. */
-    private suspend fun refreshPoint(pointId: String) {
-        val reports = dao.findReportsOf(pointId)
-        if (reports.isEmpty()) {
-            dao.deletePoint(pointId)
-        } else {
-            dao.updatePoint(
-                ObstaclePointEntity(
-                    id = pointId,
-                    latitude = reports.map { it.latitude }.average(),
-                    longitude = reports.map { it.longitude }.average(),
-                ),
-            )
-        }
     }
 
     private fun newId() = UUID.randomUUID().toString()
@@ -171,7 +174,7 @@ private fun ObstacleWithDetails.toObstacle(): Obstacle {
     )
 }
 
-private fun ReportEntity.toReport() = ObstacleReport(
+fun ReportEntity.toReport() = ObstacleReport(
     id = id,
     pointId = pointId,
     userId = userId,
@@ -180,6 +183,7 @@ private fun ReportEntity.toReport() = ObstacleReport(
     category = category,
     note = note,
     photoName = photoName,
+    photoUrl = photoUrl,
     mode = mode,
     severity = severity,
     latitude = latitude,

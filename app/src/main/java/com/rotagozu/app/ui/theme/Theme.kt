@@ -1,10 +1,11 @@
 package com.rotagozu.app.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 // Yeşil-turkuaz ana palet. Metin/zemin çiftleri yüksek kontrast verecek şekilde seçildi.
@@ -56,10 +57,12 @@ private val DarkColors = darkColorScheme(
     onError = Color(0xFF690005),
 )
 
+/** Ayarlardaki seçime göre koyu tema kullanılıyor mu? Harita gibi özel çizimler okur. */
+val LocalIsDarkTheme = staticCompositionLocalOf { false }
+
 @Composable
-fun RotaGozuTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
-        content = content,
-    )
+fun RotaGozuTheme(isDark: Boolean, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalIsDarkTheme provides isDark) {
+        MaterialTheme(colorScheme = if (isDark) DarkColors else LightColors, content = content)
+    }
 }

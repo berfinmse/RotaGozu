@@ -35,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,17 +43,20 @@ import com.rotagozu.app.data.recording.RecordingState
 import com.rotagozu.app.domain.model.ModeSelection
 import com.rotagozu.app.service.SensorRecordingService
 import com.rotagozu.app.ui.appViewModel
+import com.rotagozu.app.ui.components.StatCard
+import com.rotagozu.app.ui.components.formatDistance
 import com.rotagozu.app.ui.recordingPermissions
 import java.util.Locale
 
 /** Yol kaydını başlatıp durduran, canlı sayaç ve ivme grafiğini gösteren ekran. */
 @Composable
 fun RecordScreen(
-    viewModel: RecordViewModel = appViewModel { RecordViewModel(it.recordingRepository) },
+    viewModel: RecordViewModel = appViewModel { RecordViewModel(it.recordingRepository, it.settingsRepository) },
 ) {
     val context = LocalContext.current
     val recording by viewModel.recording.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
+    val sensitivity by viewModel.sensitivity.collectAsStateWithLifecycle()
     val elapsed by viewModel.elapsedMillis.collectAsStateWithLifecycle()
     var permissionDenied by rememberSaveable { mutableStateOf(false) }
 
@@ -62,14 +64,14 @@ fun RecordScreen(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) {
         permissionDenied = !SensorRecordingService.canStart(context)
-        SensorRecordingService.start(context, selection)
+        SensorRecordingService.start(context, selection, sensitivity)
     }
 
     fun toggleRecording() = when {
         recording.isRecording -> SensorRecordingService.stop(context)
         SensorRecordingService.canStart(context) -> {
             permissionDenied = false
-            SensorRecordingService.start(context, selection)
+            SensorRecordingService.start(context, selection, sensitivity)
         }
         else -> permissionLauncher.launch(recordingPermissions)
     }
@@ -116,16 +118,6 @@ private fun ModeSelector(selected: ModeSelection, enabled: Boolean, onSelect: (M
                 shape = SegmentedButtonDefaults.itemShape(index, ModeSelection.entries.size),
                 enabled = enabled,
             ) { Text(mode.label, maxLines = 1) }
-        }
-    }
-}
-
-@Composable
-private fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier.semantics(mergeDescendants = true) {}) {
-        Column(Modifier.padding(12.dp)) {
-            Text(label, style = MaterialTheme.typography.labelLarge)
-            Text(value, style = MaterialTheme.typography.titleLarge, maxLines = 1)
         }
     }
 }
@@ -184,7 +176,3 @@ private fun formatDuration(millis: Long): String {
     val minutesAndSeconds = String.format(Locale.ROOT, "%02d:%02d", seconds / 60 % 60, seconds % 60)
     return if (hours > 0) "$hours:$minutesAndSeconds" else minutesAndSeconds
 }
-
-private fun formatDistance(meters: Double): String =
-    if (meters < 1000) "${meters.toInt()} m"
-    else String.format(Locale.forLanguageTag("tr"), "%.2f km", meters / 1000)

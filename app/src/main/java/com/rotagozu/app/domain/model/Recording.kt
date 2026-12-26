@@ -19,6 +19,8 @@ data class LocationSample(
     val accuracyMeters: Float,
     /** GPS hızı (m/s); cihaz hız bildirmediyse null. */
     val speed: Float?,
+    /** Hareket yönü (derece, kuzeyden saat yönünde); bilinmiyorsa null. */
+    val bearing: Float?,
     /** Cihaz açılışından beri geçen süre; saat değişikliklerinden etkilenmez. */
     val elapsedMillis: Long,
 )

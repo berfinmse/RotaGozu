@@ -1,6 +1,7 @@
 package com.rotagozu.app.ui.navigation
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -12,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,18 +25,23 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.rotagozu.app.R
+import com.rotagozu.app.data.profile.Reward
 import com.rotagozu.app.ui.auth.AuthScreen
+import com.rotagozu.app.ui.components.RewardCelebration
 import com.rotagozu.app.ui.map.MapScreen
-import com.rotagozu.app.ui.myreports.MyReportsScreen
 import com.rotagozu.app.ui.onboarding.OnboardingScreen
+import com.rotagozu.app.ui.profile.EditProfileScreen
 import com.rotagozu.app.ui.profile.ProfileScreen
 import com.rotagozu.app.ui.record.RecordScreen
 import com.rotagozu.app.ui.report.ReportScreen
 import com.rotagozu.app.ui.route.RouteScreen
+import com.rotagozu.app.ui.settings.SettingsScreen
+import kotlinx.coroutines.flow.Flow
 
 private const val ONBOARDING = "onboarding"
 private const val AUTH = "auth"
-private const val MY_REPORTS = "my_reports"
+private const val EDIT_PROFILE = "edit_profile"
+private const val SETTINGS = "settings"
 
 private const val ARG_POINT_ID = "pointId"
 private const val ARG_REPORT_ID = "reportId"
@@ -59,6 +66,7 @@ fun RotaGozuNavigation(
     onboardingCompleted: Boolean,
     reportPointId: String?,
     onReportPointHandled: () -> Unit,
+    rewards: Flow<Reward>,
 ) {
     val navController = rememberNavController()
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
@@ -79,72 +87,77 @@ fun RotaGozuNavigation(
             }
         },
     ) { padding ->
-        NavHost(
-            navController = navController,
-            startDestination = startDestination,
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-        ) {
-            composable(ONBOARDING) {
-                OnboardingScreen(onFinished = {
-                    navController.navigate(AUTH) { popUpTo(ONBOARDING) { inclusive = true } }
-                })
-            }
-            composable(AUTH) {
-                AuthScreen(onFinished = {
-                    // Başka bir ekrandan gelindiyse oraya dönülür, tanıtımdan gelindiyse haritaya geçilir.
-                    if (navController.previousBackStackEntry != null) {
-                        navController.popBackStack()
-                    } else {
-                        navController.navigate(Tab.MAP.route) { popUpTo(AUTH) { inclusive = true } }
-                    }
-                })
-            }
-            composable(Tab.MAP.route) { entry ->
-                val focusPointId by entry.savedStateHandle
-                    .getStateFlow<String?>(FOCUS_POINT_ID, null)
-                    .collectAsStateWithLifecycle()
-                MapScreen(
-                    focusPointId = focusPointId,
-                    onFocusHandled = { entry.savedStateHandle[FOCUS_POINT_ID] = null },
-                    onAddReport = { navController.navigate("report") },
-                    onSignInClick = navController::navigateToAuth,
-                )
-            }
-            composable(Tab.RECORD.route) { RecordScreen() }
-            composable(Tab.ROUTE.route) { RouteScreen() }
-            composable(Tab.PROFILE.route) {
-                ProfileScreen(
-                    onSignInClick = navController::navigateToAuth,
-                    onMyReportsClick = { navController.navigate(MY_REPORTS) { launchSingleTop = true } },
-                )
-            }
-            composable(MY_REPORTS) {
-                MyReportsScreen(
-                    onBack = { navController.popBackStack() },
-                    onShowOnMap = { pointId ->
-                        navController.getBackStackEntry(Tab.MAP.route).savedStateHandle[FOCUS_POINT_ID] = pointId
-                        navController.popBackStack(Tab.MAP.route, inclusive = false)
+        Box(Modifier.padding(padding).consumeWindowInsets(padding)) {
+            NavHost(
+                navController = navController,
+                startDestination = startDestination,
+            ) {
+                composable(ONBOARDING) {
+                    OnboardingScreen(onFinished = {
+                        navController.navigate(AUTH) { popUpTo(ONBOARDING) { inclusive = true } }
+                    })
+                }
+                composable(AUTH) {
+                    AuthScreen(onFinished = {
+                        // Başka bir ekrandan gelindiyse oraya dönülür, tanıtımdan gelindiyse haritaya geçilir.
+                        if (navController.previousBackStackEntry != null) {
+                            navController.popBackStack()
+                        } else {
+                            navController.navigate(Tab.MAP.route) { popUpTo(AUTH) { inclusive = true } }
+                        }
+                    })
+                }
+                composable(Tab.MAP.route) { entry ->
+                    val focusPointId by entry.savedStateHandle
+                        .getStateFlow<String?>(FOCUS_POINT_ID, null)
+                        .collectAsStateWithLifecycle()
+                    MapScreen(
+                        focusPointId = focusPointId,
+                        onFocusHandled = { entry.savedStateHandle[FOCUS_POINT_ID] = null },
+                        onAddReport = { navController.navigate("report") },
+                        onSignInClick = navController::navigateToAuth,
+                    )
+                }
+                composable(Tab.RECORD.route) { RecordScreen() }
+                composable(Tab.ROUTE.route) { RouteScreen() }
+                composable(Tab.PROFILE.route) {
+                    ProfileScreen(
+                        onSignInClick = navController::navigateToAuth,
+                        onEditProfile = { navController.navigate(EDIT_PROFILE) { launchSingleTop = true } },
+                        onSettings = { navController.navigate(SETTINGS) { launchSingleTop = true } },
+                        onShowOnMap = { pointId ->
+                            navController.getBackStackEntry(Tab.MAP.route).savedStateHandle[FOCUS_POINT_ID] = pointId
+                            navController.popBackStack(Tab.MAP.route, inclusive = false)
+                        },
+                        onEditReport = { navController.navigate("report?$ARG_REPORT_ID=$it") },
+                    )
+                }
+                composable(EDIT_PROFILE) {
+                    EditProfileScreen(
+                        onBack = { navController.popBackStack() },
+                        onSaved = { navController.popBackStack() },
+                    )
+                }
+                composable(SETTINGS) { SettingsScreen(onBack = { navController.popBackStack() }) }
+                composable(
+                    REPORT,
+                    arguments = listOf(ARG_POINT_ID, ARG_REPORT_ID).map { name ->
+                        navArgument(name) {
+                            type = NavType.StringType
+                            nullable = true
+                        }
                     },
-                    onEdit = { navController.navigate("report?$ARG_REPORT_ID=$it") },
-                )
+                ) { entry ->
+                    ReportScreen(
+                        pointId = entry.arguments?.getString(ARG_POINT_ID),
+                        reportId = entry.arguments?.getString(ARG_REPORT_ID),
+                        onBack = { navController.popBackStack() },
+                        onSaved = { navController.popBackStack() },
+                        onSignInClick = navController::navigateToAuth,
+                    )
+                }
             }
-            composable(
-                REPORT,
-                arguments = listOf(ARG_POINT_ID, ARG_REPORT_ID).map { name ->
-                    navArgument(name) {
-                        type = NavType.StringType
-                        nullable = true
-                    }
-                },
-            ) { entry ->
-                ReportScreen(
-                    pointId = entry.arguments?.getString(ARG_POINT_ID),
-                    reportId = entry.arguments?.getString(ARG_REPORT_ID),
-                    onBack = { navController.popBackStack() },
-                    onSaved = { navController.popBackStack() },
-                    onSignInClick = navController::navigateToAuth,
-                )
-            }
+            RewardCelebration(rewards, Modifier.align(Alignment.TopCenter))
         }
     }
 }

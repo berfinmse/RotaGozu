@@ -40,7 +40,7 @@ class ObstacleRepositoryTest {
 
     private suspend fun detect(latitude: Double, severity: Float, mode: MovementMode = MovementMode.WALKING) =
         repository.addDetection(
-            DetectedAnomaly(1_000, mode, severity, LocationSample(latitude, 29.0, 5f, null, 0)), ayse,
+            DetectedAnomaly(1_000, mode, severity, LocationSample(latitude, 29.0, 5f, null, null, 0)), ayse,
         )
 
     @Test

@@ -6,7 +6,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -15,13 +14,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -42,6 +37,7 @@ import com.rotagozu.app.R
 import com.rotagozu.app.domain.model.AccessibilityProfile
 import com.rotagozu.app.ui.appViewModel
 import com.rotagozu.app.ui.components.PrimaryButton
+import com.rotagozu.app.ui.components.ProfilePicker
 import com.rotagozu.app.ui.recordingPermissions
 import kotlinx.coroutines.launch
 
@@ -157,22 +153,5 @@ private fun ProfilePage(selected: AccessibilityProfile, onSelect: (Accessibility
         title = "Nasıl yol alıyorsun?",
         message = "Rota önerileri seçtiğin profile göre hazırlanacak.",
     )
-    Column(Modifier.selectableGroup()) {
-        AccessibilityProfile.entries.forEach { profile ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 64.dp)
-                    .selectable(profile == selected, role = Role.RadioButton) { onSelect(profile) },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                RadioButton(selected = profile == selected, onClick = null)
-                Column {
-                    Text(profile.label, style = MaterialTheme.typography.titleMedium)
-                    Text(profile.description, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
+    ProfilePicker(selected, onSelect)
 }

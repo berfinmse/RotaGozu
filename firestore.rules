@@ -1,0 +1,33 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isUser(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // Kullanıcı yalnızca kendi belgesini görebilir ve değiştirebilir.
+    match /users/{uid} {
+      allow read, create, update, delete: if isUser(uid);
+    }
+
+    // Harita girişsiz de görüntülenebilir. Kaydı yalnızca sahibi ekler, değiştirir ve siler.
+    match /reports/{reportId} {
+      allow read: if true;
+      allow create: if isUser(request.resource.data.userId);
+      allow update: if isUser(resource.data.userId)
+                    && request.resource.data.userId == resource.data.userId;
+      allow delete: if isUser(resource.data.userId);
+    }
+
+    // Belge kimliği "nokta_kullanıcı" olduğundan ikinci yanıt yeni belge olamaz;
+    // güncelleme izni olmadığından ilk yanıt da değiştirilemez.
+    match /verifications/{verificationId} {
+      allow read: if true;
+      allow create: if isUser(request.resource.data.userId)
+                    && verificationId == request.resource.data.pointId + '_' + request.auth.uid
+                    && request.resource.data.stillThere is bool;
+    }
+  }
+}

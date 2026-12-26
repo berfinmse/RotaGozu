@@ -42,7 +42,7 @@ import com.rotagozu.app.ui.appViewModel
 import com.rotagozu.app.ui.components.EmptyState
 import com.rotagozu.app.ui.components.LoadingScreen
 import com.rotagozu.app.ui.components.PrimaryButton
-import com.rotagozu.app.ui.components.ReportPhoto
+import com.rotagozu.app.ui.components.StoredPhoto
 import com.rotagozu.app.ui.components.ScreenHeader
 import com.rotagozu.app.ui.hasAnyLocationPermission
 import com.rotagozu.app.ui.hasPermission
@@ -95,7 +95,7 @@ private fun ReportForm(state: ReportUiState, viewModel: ReportViewModel) {
         Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        PhotoSection(state.photoName, viewModel)
+        PhotoSection(state.photoName, state.photoUrl, viewModel)
 
         Text("Ne tür bir engel?", style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -129,14 +129,14 @@ private fun ReportForm(state: ReportUiState, viewModel: ReportViewModel) {
 }
 
 @Composable
-private fun PhotoSection(photoName: String?, viewModel: ReportViewModel) {
+private fun PhotoSection(photoName: String?, photoUrl: String?, viewModel: ReportViewModel) {
     val context = LocalContext.current
     var hasCamera by remember { mutableStateOf(context.hasPermission(Manifest.permission.CAMERA)) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasCamera = it }
 
     when {
-        photoName != null -> {
-            ReportPhoto(photoName, "Çektiğin fotoğraf", Modifier.fillMaxWidth().height(280.dp))
+        photoName != null || photoUrl != null -> {
+            StoredPhoto(photoName, photoUrl, "Çektiğin fotoğraf", Modifier.fillMaxWidth().height(280.dp))
             OutlinedButton(viewModel::removePhoto, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text("Fotoğrafı kaldır ve yeniden çek")
             }

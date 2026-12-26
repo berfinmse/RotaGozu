@@ -35,15 +35,19 @@ data class ObstacleReport(
     val source: ReportSource,
     val category: ObstacleCategory,
     val note: String,
-    /** Fotoğraf dosyasının adı; fotoğraf yoksa null. */
+    /** Bu cihazdaki fotoğraf dosyasının adı; yoksa null. */
     val photoName: String?,
+    /** Başka cihazlardan da açılabilen fotoğraf adresi. */
+    val photoUrl: String?,
     /** Yalnızca sensör tespitlerinde dolu olan alanlar. */
     val mode: MovementMode?,
     val severity: Float?,
     val latitude: Double,
     val longitude: Double,
     val createdAt: Long,
-)
+) {
+    val hasPhoto: Boolean get() = photoName != null || photoUrl != null
+}
 
 /** Bir kullanıcının "Hâlâ var mı?" sorusuna yanıtı. */
 data class Verification(val userId: String, val stillThere: Boolean)

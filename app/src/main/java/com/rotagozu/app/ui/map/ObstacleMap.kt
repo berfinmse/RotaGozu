@@ -9,7 +9,6 @@ import android.graphics.Point
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -30,12 +29,15 @@ import com.rotagozu.app.BuildConfig
 import com.rotagozu.app.R
 import com.rotagozu.app.domain.model.Obstacle
 import com.rotagozu.app.domain.model.ObstacleCategory
+import com.rotagozu.app.domain.route.Coordinate
 import com.rotagozu.app.ui.components.color
+import com.rotagozu.app.ui.theme.LocalIsDarkTheme
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
@@ -43,6 +45,7 @@ import org.osmdroid.views.Projection
 import org.osmdroid.views.overlay.CopyrightOverlay
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Overlay
+import org.osmdroid.views.overlay.Polyline
 import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider
 import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
 import java.io.File
@@ -51,6 +54,13 @@ private const val PIN_SIZE_DP = 44
 private const val MIN_PIN_ALPHA = 0.4f
 private const val HEAT_RADIUS_DP = 48
 private const val HEAT_COLOR = 0xD32F2F
+
+private const val SELECTED_ROUTE_COLOR = 0xFF00897B.toInt()
+private const val OTHER_ROUTE_COLOR = 0xFF78909C.toInt()
+private const val ROUTE_PADDING_DP = 48
+
+/** Haritada çizilecek seçili rota ve alternatifleri. */
+data class RouteLines(val selected: List<Coordinate>, val others: List<List<Coordinate>>)
 
 /** Açık renkli harita karolarının parlaklığını ters çevirir ama renk tonunu korur (deniz mavi kalır). */
 private val DARK_TILES = ColorMatrixColorFilter(
@@ -65,21 +75,24 @@ private val DARK_TILES = ColorMatrixColorFilter(
 /**
  * OpenStreetMap haritası (osmdroid); API anahtarı gerektirmez.
  * Pinler türe göre renkli, güven skoruna göre opaktır.
+ *
+ * @param routeLines Doluysa rotalar çizilir ve harita seçili rotayı sığdıracak kadar yakınlaşır.
  */
 @Composable
 fun ObstacleMap(
     obstacles: List<Obstacle>,
-    showHeatmap: Boolean,
-    showUserLocation: Boolean,
     initialCamera: MapCamera,
-    cameraTarget: MapCamera?,
-    onTargetReached: () -> Unit,
-    onCameraMoved: (MapCamera) -> Unit,
-    onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    showHeatmap: Boolean = false,
+    showUserLocation: Boolean = false,
+    routeLines: RouteLines? = null,
+    cameraTarget: MapCamera? = null,
+    onTargetReached: () -> Unit = {},
+    onCameraMoved: (MapCamera) -> Unit = {},
+    onSelect: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val currentOnSelect by rememberUpdatedState(onSelect)
     val currentOnCameraMoved by rememberUpdatedState(onCameraMoved)
     val pins = remember { PinIcons(context) }
@@ -124,8 +137,16 @@ fun ObstacleMap(
             mapView.overlays.remove(overlay)
         }
     }
-    LaunchedEffect(obstacles, showHeatmap) {
-        mapView.overlays.removeAll { it is Marker || it is HeatmapOverlay }
+    LaunchedEffect(routeLines?.selected) {
+        if (routeLines != null) mapView.showWhole(routeLines.selected)
+    }
+    LaunchedEffect(obstacles, showHeatmap, routeLines) {
+        mapView.overlays.removeAll { it is Marker || it is HeatmapOverlay || it is Polyline }
+        routeLines?.run {
+            // Seçili rota en son eklenir ki diğerlerinin üstünde kalsın.
+            others.forEach { mapView.overlays.add(createLine(mapView, it, OTHER_ROUTE_COLOR, widthDp = 5)) }
+            mapView.overlays.add(createLine(mapView, selected, SELECTED_ROUTE_COLOR, widthDp = 7))
+        }
         if (showHeatmap) {
             mapView.overlays.add(HeatmapOverlay(obstacles, HEAT_RADIUS_DP * context.resources.displayMetrics.density))
         } else {
@@ -140,7 +161,9 @@ fun ObstacleMap(
         factory = { mapView },
         // MapView kendi sınırlarının dışına da çizer; kırpılmazsa filtre çiplerini kapatır.
         modifier = modifier.clipToBounds().semantics {
-            contentDescription = "Harita, ${obstacles.size} engel noktası. Engelleri okumak için liste görünümüne geç."
+            contentDescription =
+                if (routeLines != null) "Rota haritası. Süre ve engeller aşağıdaki kartlarda yazar."
+                else "Harita, ${obstacles.size} engel noktası. Engelleri okumak için liste görünümüne geç."
         },
     )
 }
@@ -162,6 +185,24 @@ private fun createMapView(context: Context, camera: MapCamera): MapView {
         controller.setZoom(camera.zoom)
         controller.setCenter(GeoPoint(camera.latitude, camera.longitude))
     }
+}
+
+private fun createLine(mapView: MapView, points: List<Coordinate>, lineColor: Int, widthDp: Int) =
+    Polyline(mapView).apply {
+        setPoints(points.map { GeoPoint(it.latitude, it.longitude) })
+        outlinePaint.color = lineColor
+        outlinePaint.strokeWidth = widthDp * mapView.resources.displayMetrics.density
+        outlinePaint.strokeCap = Paint.Cap.ROUND
+        outlinePaint.strokeJoin = Paint.Join.ROUND
+        setInfoWindow(null)
+    }
+
+/** Bütün noktaları ekrana sığdırır; harita henüz ölçülmediyse ilk yerleşimi bekler. */
+private fun MapView.showWhole(points: List<Coordinate>) {
+    val box = BoundingBox.fromGeoPoints(points.map { GeoPoint(it.latitude, it.longitude) })
+    val padding = (ROUTE_PADDING_DP * resources.displayMetrics.density).toInt()
+    if (isLayoutOccurred) zoomToBoundingBox(box, false, padding)
+    else addOnFirstLayoutListener { _, _, _, _, _ -> zoomToBoundingBox(box, false, padding) }
 }
 
 private class CameraListener(

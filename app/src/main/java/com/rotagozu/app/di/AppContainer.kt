@@ -7,10 +7,24 @@ import com.rotagozu.app.data.auth.FirebaseAuthRepository
 import com.rotagozu.app.data.auth.LocalAuthRepository
 import com.rotagozu.app.data.local.AppDatabase
 import com.rotagozu.app.data.location.LocationSource
+import com.rotagozu.app.data.obstacle.DemoData
 import com.rotagozu.app.data.obstacle.ObstacleRepository
 import com.rotagozu.app.data.obstacle.PhotoStore
+import com.rotagozu.app.data.profile.ProfileRepository
+import com.rotagozu.app.data.profile.RewardTracker
 import com.rotagozu.app.data.recording.RecordingRepository
+import com.rotagozu.app.data.remote.FirebaseRemoteDataSource
+import com.rotagozu.app.data.remote.InMemoryRemoteDataSource
+import com.rotagozu.app.data.remote.RemoteDataSource
+import com.rotagozu.app.data.route.FallbackRouteProvider
+import com.rotagozu.app.data.route.MockRouteProvider
+import com.rotagozu.app.data.route.OsrmRouteProvider
+import com.rotagozu.app.data.route.PlaceSearch
+import com.rotagozu.app.data.route.RouteProvider
+import com.rotagozu.app.data.session.SessionRepository
 import com.rotagozu.app.data.settings.SettingsRepository
+import com.rotagozu.app.data.sync.SyncEngine
+import com.rotagozu.app.data.sync.SyncScheduler
 import com.rotagozu.app.service.FollowUpNotifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +48,31 @@ class AppContainer(context: Context) {
 
     val photoStore = PhotoStore(context)
 
-    val obstacleRepository = ObstacleRepository(AppDatabase.create(context), photoStore)
+    private val database = AppDatabase.create(context)
+
+    val syncScheduler = SyncScheduler(context)
+
+    val obstacleRepository = ObstacleRepository(database, photoStore, syncScheduler::requestSync)
+
+    val sessionRepository = SessionRepository(database)
+
+    val profileRepository =
+        ProfileRepository(database, authRepository, settingsRepository, photoStore, syncScheduler::requestSync)
+
+    val rewardTracker = RewardTracker(authRepository, profileRepository)
+
+    private val remoteDataSource: RemoteDataSource =
+        if (BuildConfig.FIREBASE_ENABLED) FirebaseRemoteDataSource() else InMemoryRemoteDataSource()
+
+    val syncEngine = SyncEngine(
+        database, remoteDataSource, photoStore, authRepository, settingsRepository, profileRepository,
+    )
+
+    val demoData = DemoData(database, obstacleRepository)
+
+    val placeSearch = PlaceSearch()
+
+    val routeProvider: RouteProvider = FallbackRouteProvider(OsrmRouteProvider(), MockRouteProvider())
 
     val locationSource = LocationSource(context)
 

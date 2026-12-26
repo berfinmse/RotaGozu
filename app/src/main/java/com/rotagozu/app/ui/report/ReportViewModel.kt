@@ -40,6 +40,8 @@ data class ReportUiState(
     /** İstenen nokta ya da kayıt silinmiş. */
     val isMissing: Boolean = false,
     val photoName: String? = null,
+    /** Düzenlenen kaydın değişmemiş fotoğrafının buluttaki adresi. */
+    val photoUrl: String? = null,
     val category: ObstacleCategory? = null,
     val note: String = "",
     val location: ReportLocation = ReportLocation.PermissionNeeded,
@@ -90,6 +92,7 @@ class ReportViewModel(
             it.copy(
                 location = ReportLocation.ExistingPoint(point.latitude, point.longitude),
                 photoName = report?.photoName,
+                photoUrl = report?.photoUrl,
                 category = report?.category?.takeIf { category -> category in ObstacleCategory.selectable },
                 note = report?.note.orEmpty(),
             )
@@ -123,13 +126,13 @@ class ReportViewModel(
 
     fun photoFile(name: String): File = photoStore.file(name)
 
-    fun onPhotoTaken(name: String) = _uiState.update { it.copy(photoName = name, message = null) }
+    fun onPhotoTaken(name: String) = _uiState.update { it.copy(photoName = name, photoUrl = null, message = null) }
 
     fun onPhotoFailed() = _uiState.update { it.copy(message = "Fotoğraf çekilemedi, tekrar dene") }
 
     fun removePhoto() {
         discardUnsavedPhoto()
-        _uiState.update { it.copy(photoName = null) }
+        _uiState.update { it.copy(photoName = null, photoUrl = null) }
     }
 
     fun save() {
@@ -146,7 +149,7 @@ class ReportViewModel(
 
         _uiState.update { it.copy(isSaving = true, message = null) }
         viewModelScope.launch {
-            val draft = ReportDraft(category, state.note, state.photoName)
+            val draft = ReportDraft(category, state.note, state.photoName, state.photoUrl)
             if (reportId != null) obstacleRepository.updateReport(reportId, draft, user.uid)
             else obstacleRepository.addReport(draft, latitude, longitude, user)
             _uiState.update { it.copy(isSaving = false, isSaved = true) }

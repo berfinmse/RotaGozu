@@ -31,11 +31,15 @@ import com.rotagozu.app.data.location.LocationSource
 import com.rotagozu.app.domain.detection.Anomaly
 import com.rotagozu.app.domain.detection.AnomalyDetector
 import com.rotagozu.app.domain.detection.DistanceTracker
+import com.rotagozu.app.domain.detection.DrivingEventDetector
 import com.rotagozu.app.domain.detection.ModeResolver
 import com.rotagozu.app.domain.model.DetectedAnomaly
 import com.rotagozu.app.domain.model.GuestUser
 import com.rotagozu.app.domain.model.LocationSample
 import com.rotagozu.app.domain.model.ModeSelection
+import com.rotagozu.app.domain.model.MovementMode
+import com.rotagozu.app.domain.model.RideSession
+import com.rotagozu.app.domain.model.Sensitivity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.sqrt
@@ -60,6 +64,8 @@ class SensorRecordingService : Service(), SensorEventListener {
     private lateinit var modeResolver: ModeResolver
     private lateinit var detector: AnomalyDetector
     private lateinit var distanceTracker: DistanceTracker
+    private lateinit var drivingEvents: DrivingEventDetector
+    private var drivenMeters = 0.0
     private var lastLocation: LocationSample? = null
     private var rotationRate = 0f
 
@@ -71,7 +77,10 @@ class SensorRecordingService : Service(), SensorEventListener {
                 val selection = ModeSelection.valueOf(
                     intent.getStringExtra(EXTRA_MODE) ?: ModeSelection.AUTO.name,
                 )
-                startRecording(selection)
+                val sensitivity = Sensitivity.valueOf(
+                    intent.getStringExtra(EXTRA_SENSITIVITY) ?: Sensitivity.NORMAL.name,
+                )
+                startRecording(selection, sensitivity)
             }
             else -> stopSelf()
         }
@@ -79,14 +88,15 @@ class SensorRecordingService : Service(), SensorEventListener {
         return START_NOT_STICKY
     }
 
-    private fun startRecording(selection: ModeSelection) {
+    private fun startRecording(selection: ModeSelection, sensitivity: Sensitivity) {
         ServiceCompat.startForeground(
             this, NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
         )
 
         modeResolver = ModeResolver(selection)
-        detector = AnomalyDetector(modeResolver.mode)
+        detector = AnomalyDetector(modeResolver.mode, sensitivity)
         distanceTracker = DistanceTracker()
+        drivingEvents = DrivingEventDetector()
         startedAtMillis = System.currentTimeMillis()
         container.recordingRepository.onStarted(modeResolver.mode, SystemClock.elapsedRealtime())
 
@@ -147,20 +157,41 @@ class SensorRecordingService : Service(), SensorEventListener {
         }
     }
 
-    /** Yürüyüşte algılanan noktalar için kullanıcıya "Burada ne vardı?" diye sorar. */
-    private fun askAboutDetections() {
-        val since = startedAtMillis ?: return
+    /** Kaydın özetini saklar ve yürüyüşte algılanan noktalar için "Burada ne vardı?" diye sorar. */
+    private fun finishSession() {
+        val startedAt = startedAtMillis ?: return
+        val state = container.recordingRepository.state.value
+        val session = RideSession(
+            startedAt = startedAt,
+            durationMillis = state.finishedDurationMillis,
+            walkedMeters = distanceTracker.totalMeters - drivenMeters,
+            drivenMeters = drivenMeters,
+            detectionCount = state.anomalyCount,
+            harshBrakes = drivingEvents.harshBrakes,
+            harshTurns = drivingEvents.harshTurns,
+        )
         container.applicationScope.launch {
-            container.followUpNotifier.ask(container.obstacleRepository.pointsToAskAbout(since))
+            val user = container.authRepository.currentUser.first()
+            container.sessionRepository.save((user ?: GuestUser).uid, session)
+            if (user != null && session.walkedMeters > 0) {
+                container.profileRepository.addWalkedMeters(user.uid, session.walkedMeters)
+            }
+            container.followUpNotifier.ask(container.obstacleRepository.pointsToAskAbout(startedAt))
         }
     }
 
     private fun onLocation(sample: LocationSample) {
         if (sample.accuracyMeters > DetectionConfig.MAX_LOCATION_ACCURACY_M) return
         lastLocation = sample
-        distanceTracker.add(sample)
         sample.speed?.let { modeResolver.onSpeed(it, sample.elapsedMillis) }
         applyMode()
+
+        val metersBefore = distanceTracker.totalMeters
+        distanceTracker.add(sample)
+        if (modeResolver.mode == MovementMode.DRIVING) {
+            drivenMeters += distanceTracker.totalMeters - metersBefore
+            drivingEvents.add(sample)
+        }
         container.recordingRepository.onLocation(modeResolver.mode, distanceTracker.totalMeters)
     }
 
@@ -173,11 +204,14 @@ class SensorRecordingService : Service(), SensorEventListener {
     override fun onDestroy() {
         sensorManager.unregisterListener(this)
         locationSource.stop()
-        thread?.quitSafely()
+        thread?.run {
+            quitSafely()
+            join() // Son ölçümler işlendikten sonra özet çıkarılır.
+        }
         thread = null
         wakeLock?.takeIf { it.isHeld }?.release()
         container.recordingRepository.onStopped(SystemClock.elapsedRealtime())
-        askAboutDetections()
+        finishSession()
         super.onDestroy()
     }
 
@@ -210,6 +244,7 @@ class SensorRecordingService : Service(), SensorEventListener {
         private const val ACTION_START = "com.rotagozu.app.action.START"
         private const val ACTION_STOP = "com.rotagozu.app.action.STOP"
         private const val EXTRA_MODE = "mode"
+        private const val EXTRA_SENSITIVITY = "sensitivity"
         private const val CHANNEL_ID = "recording"
         private const val NOTIFICATION_ID = 1
 
@@ -223,11 +258,12 @@ class SensorRecordingService : Service(), SensorEventListener {
          * İzin yoksa hiçbir şey yapmaz: Android 14+, konum izni olmadan "location" türünde
          * ön plan servisi başlatan uygulamayı çökertir.
          */
-        fun start(context: Context, selection: ModeSelection) {
+        fun start(context: Context, selection: ModeSelection, sensitivity: Sensitivity) {
             if (!canStart(context)) return
             val intent = Intent(context, SensorRecordingService::class.java)
                 .setAction(ACTION_START)
                 .putExtra(EXTRA_MODE, selection.name)
+                .putExtra(EXTRA_SENSITIVITY, sensitivity.name)
             ContextCompat.startForegroundService(context, intent)
         }
 

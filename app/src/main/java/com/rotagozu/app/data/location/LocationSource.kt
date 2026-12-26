@@ -64,6 +64,7 @@ class LocationSource(context: Context) {
         longitude = longitude,
         accuracyMeters = accuracy,
         speed = if (hasSpeed()) speed else null,
+        bearing = if (hasBearing()) bearing else null,
         elapsedMillis = elapsedRealtimeNanos / 1_000_000,
     )
 

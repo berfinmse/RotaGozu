@@ -52,8 +52,15 @@ class LocalAuthRepository(private val context: Context) : AuthRepository {
     /** Gerçek Google hesabına bağlanmaz; sabit bir demo kullanıcısıyla oturum açar. */
     override suspend fun signInWithGoogle(activityContext: Context) {
         context.localAuthDataStore.edit { prefs ->
-            prefs[nameKey(DEMO_GOOGLE_EMAIL)] = "Demo Google Kullanıcısı"
+            // Kullanıcı adını değiştirdiyse sonraki girişte korunur.
+            if (nameKey(DEMO_GOOGLE_EMAIL) !in prefs) prefs[nameKey(DEMO_GOOGLE_EMAIL)] = "Demo Google Kullanıcısı"
             prefs[SESSION_EMAIL] = DEMO_GOOGLE_EMAIL
+        }
+    }
+
+    override suspend fun updateDisplayName(name: String) {
+        context.localAuthDataStore.edit { prefs ->
+            prefs[SESSION_EMAIL]?.let { prefs[nameKey(it)] = name.trim() }
         }
     }
 
